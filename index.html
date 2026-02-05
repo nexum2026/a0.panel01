@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Nexum A0 · Luz Ambiente</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg:#0b1020; --txt:#e8ecff; --muted:#a7b0d6; --line:#263255;
+      --ok:#19d3a2; --warn:#ffcc66; --bad:#ff6b6b;
+    }
+    *{box-sizing:border-box;font-family:system-ui,Segoe UI,Roboto,Arial}
+    body{margin:0;background:radial-gradient(1200px 700px at 20% -10%, #1a2a66 0%, var(--bg) 45%);
+      color:var(--txt); min-height:100vh; padding:24px;}
+    .wrap{max-width:1100px;margin:0 auto;}
+    .top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#2de2e6,#7cffcb);
+      box-shadow:0 12px 30px rgba(45,226,230,.18);}
+    h1{font-size:20px;margin:0}
+    .sub{color:var(--muted);font-size:13px;margin-top:2px}
+    .status{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);
+      background:rgba(17,26,51,.65);border-radius:14px}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)}
+
+    .grid{display:grid;grid-template-columns:420px 1fr;gap:16px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+    .card{background:linear-gradient(180deg,rgba(17,26,51,.85),rgba(15,23,48,.85));
+      border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,.25)}
+    .kpi{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+    .kpi .big{font-size:56px;line-height:1;font-weight:800;letter-spacing:-1px}
+    .kpi .unit{font-size:14px;color:var(--muted);margin-bottom:8px;text-align:right}
+
+    .bar{height:10px;background:#0a0f22;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:12px}
+    .bar > div{height:100%;width:0%;background:linear-gradient(90deg,#2de2e6,#7cffcb)}
+    .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;color:var(--muted);font-size:13px}
+    .pill{padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:rgba(11,16,32,.5)}
+
+    .chartWrap{height:320px}
+    .foot{margin-top:14px;color:var(--muted);font-size:12px;display:flex;gap:10px;flex-wrap:wrap}
+    button{cursor:pointer;border:1px solid var(--line);background:rgba(11,16,32,.6);color:var(--txt);
+      padding:9px 12px;border-radius:12px}
+    button:hover{filter:brightness(1.07)}
+
+    /* Modal */
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:18px}
+    .modal .box{width:min(520px,100%);background:linear-gradient(180deg,#121c3a,#0c1330);
+      border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+    .row{display:flex;gap:10px;align-items:center;margin-top:10px}
+    input{width:100%;padding:12px 12px;border-radius:12px;border:1px solid var(--line);
+      background:rgba(11,16,32,.55);color:var(--txt);outline:none}
+    .hint{color:var(--muted);font-size:13px;line-height:1.4;margin-top:8px}
+    .small{font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>Nexum A0 · Luz Ambiente</h1>
+          <div class="sub">Feed: <b>a0_luz_ambiente</b> · Valor real + histórico 1 hora (local)</div>
+        </div>
+      </div>
+      <div class="status">
+        <div class="dot warn" id="statusDot"></div>
+        <div>
+          <div style="font-weight:700" id="statusText">Conectando…</div>
+          <div class="small" id="statusSub">Esperando primer dato</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:8px">Valor actual (tiempo real)</div>
+        <div class="kpi">
+          <div><div class="big" id="valNow">—</div></div>
+          <div class="unit">
+            <div>unidad: <b>ADC</b></div>
+            <div class="small">0–1023 (típico ESP8266)</div>
+          </div>
+        </div>
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="meta">
+          <div class="pill">Última muestra: <b id="tsNow">—</b></div>
+          <div class="pill">Puntos guardados: <b id="pointsSaved">0</b></div>
+        </div>
+
+        <div class="foot">
+          <button id="btnRefresh">Actualizar ahora</button>
+          <button id="btnClear">Borrar histórico</button>
+          <button id="btnToken">Cambiar token</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:8px">Histórico (última hora)</div>
+        <div class="chartWrap"><canvas id="chart"></canvas></div>
+        <div class="meta">
+          <div class="pill">Ventana: <b>60 min</b></div>
+          <div class="pill">Actualiza cada: <b id="pollEvery">10 s</b></div>
+        </div>
+        <div class="hint small" style="margin-top:10px">
+          Nota: el histórico es local (se arma con lecturas periódicas). Para una demo con leads es perfecto.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="tokenModal" style="display:none">
+    <div class="box">
+      <div style="font-weight:900;font-size:16px">🔐 Acceso Profesional</div>
+      <div class="hint">Este tablero habla con tu Worker usando token.</div>
+      <div class="row"><input id="tokenInput" placeholder="Token…" /></div>
+      <div class="row" style="justify-content:flex-end"><button id="btnSaveToken">Guardar</button></div>
+      <div class="hint small">Token por defecto: <b>nexum2026</b> (se guarda localmente).</div>
+    </div>
+  </div>
+
+  <script>
+    // ========= CONFIG =========
+    const WORKER_BASE = "https://nexum5.ingvictor1.workers.dev";
+    const FEED = "a0_luz_ambiente";
+    const DEFAULT_TOKEN = "nexum2026";
+
+    // cada cuánto leer (ms)
+    const POLL_MS = 10_000; // 10s (cambiá a 30_000 si querés más suave)
+    document.getElementById("pollEvery").textContent = Math.round(POLL_MS/1000) + " s";
+
+    // ========= UI helpers =========
+    const $ = (id) => document.getElementById(id);
+    function setStatus(kind, title, sub){
+      $("statusDot").className = "dot " + (kind || "warn");
+      $("statusText").textContent = title || "";
+      $("statusSub").textContent = sub || "";
+    }
+    function clamp(n,min,max){ return Math.max(min, Math.min(max, n)); }
+
+    // ========= JSON tolerante (por si viene "verdadero"/"nulo") =========
+    function parseLooseJson(text){
+      try { return JSON.parse(text); } catch(e){}
+      try{
+        const fixed = text
+          .replace(/\bverdadero\b/gi, "true")
+          .replace(/\bfalso\b/gi, "false")
+          .replace(/\bnulo\b/gi, "null");
+        return JSON.parse(fixed);
+      }catch(e){
+        return { raw: text };
+      }
+    }
+
+    async function fetchJson(url){
+      const r = await fetch(url, { headers: { "Accept":"application/json" } });
+      const text = await r.text();
+      const j = parseLooseJson(text);
+      if (!r.ok) {
+        const err = new Error("HTTP " + r.status);
+        err.status = r.status;
+        err.body = j;
+        throw err;
+      }
+      return j;
+    }
+
+    // ========= Token =========
+    function getToken(){ return localStorage.getItem("nexum_token") || DEFAULT_TOKEN; }
+    function setToken(t){ localStorage.setItem("nexum_token", t); }
+    function showTokenModal(){
+      $("tokenInput").value = getToken();
+      $("tokenModal").style.display = "flex";
+    }
+    function hideTokenModal(){ $("tokenModal").style.display = "none"; }
+
+    // ========= Histórico local (1 hora) =========
+    const STORE_KEY = "nexum_hist_a0_luz_ambiente";
+    function loadHist(){
+      try{
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return [];
+        return arr.filter(p => typeof p?.t === "number" && typeof p?.v === "number");
+      }catch(e){ return []; }
+    }
+    function saveHist(arr){
+      localStorage.setItem(STORE_KEY, JSON.stringify(arr));
+      $("pointsSaved").textContent = String(arr.length);
+    }
+    function pruneTo1h(arr){
+      const now = Date.now();
+      const oneHourAgo = now - 60*60*1000;
+      return arr.filter(p => p.t >= oneHourAgo);
+    }
+    function pushPoint(v, tsIso){
+      const t = tsIso ? Date.parse(tsIso) : Date.now();
+      let arr = loadHist();
+      arr.push({ t: isNaN(t) ? Date.now() : t, v: v });
+
+      // compactación: si llegan muchas lecturas, igual va bien, pero lo ordenamos/recortamos
+      arr.sort((a,b) => a.t - b.t);
+      arr = pruneTo1h(arr);
+      saveHist(arr);
+      return arr;
+    }
+
+    // ========= Chart =========
+    const chart = new Chart($("chart"), {
+      type: "line",
+      data: { labels: [], datasets: [{ label:"Luz ambiente (ADC)", data: [] }] },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        scales: {
+          x: { ticks:{ color:"#a7b0d6" }, grid:{ color:"rgba(38,50,85,.35)" } },
+          y: { ticks:{ color:"#a7b0d6" }, grid:{ color:"rgba(38,50,85,.35)" } }
+        },
+        plugins: { legend: { labels:{ color:"#e8ecff" } } },
+        interaction: { mode:"index", intersect:false }
+      }
+    });
+
+    function renderChart(arr){
+      arr = pruneTo1h(arr);
+      const labels = arr.map(p => {
+        const d = new Date(p.t);
+        const hh = String(d.getHours()).padStart(2,"0");
+        const mm = String(d.getMinutes()).padStart(2,"0");
+        const ss = String(d.getSeconds()).padStart(2,"0");
+        return `${hh}:${mm}:${ss}`;
+      });
+      const data = arr.map(p => p.v);
+
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = data;
+      chart.update();
+
+      $("pointsSaved").textContent = String(arr.length);
+    }
+
+    // ========= Lectura valor actual =========
+    function buildNowUrl(){
+      const token = getToken();
+      return `${WORKER_BASE}/api/get?feed=${encodeURIComponent(FEED)}&token=${encodeURIComponent(token)}`;
+    }
+
+    function extractNow(j){
+      const v = j?.valor ?? j?.value ?? j?.crudo?.valor ?? null;
+      const ts = j?.crudo?.creado_en ?? j?.creado_en ?? j?.created_at ?? null;
+      return { value: (v != null && !isNaN(Number(v))) ? Number(v) : null, ts: ts || null };
+    }
+
+    function updateNowUI(value, ts){
+      $("valNow").textContent = (value == null) ? "—" : String(Math.round(value));
+      $("tsNow").textContent = ts || "—";
+      $("barFill").style.width = (value == null) ? "0%" : clamp((value/1023)*100, 0, 100).toFixed(1)+"%";
+    }
+
+    async function tick(){
+      try{
+        setStatus("warn", "Conectando…", "Leyendo /api/get");
+        const j = await fetchJson(buildNowUrl());
+        const { value, ts } = extractNow(j);
+
+        if (value == null){
+          setStatus("bad", "Sin valor", "Respuesta sin 'valor'");
+          updateNowUI(null, "—");
+          return;
+        }
+
+        updateNowUI(value, ts || new Date().toISOString());
+        setStatus("ok", "Conectado", "Dato recibido");
+
+        const arr = pushPoint(value, ts);
+        renderChart(arr);
+
+      }catch(e){
+        console.error(e);
+        setStatus("bad", "Sin datos", "Revisá token o Worker");
+      }
+    }
+
+    // ========= Botones =========
+    $("btnRefresh").addEventListener("click", () => tick());
+    $("btnClear").addEventListener("click", () => {
+      localStorage.removeItem(STORE_KEY);
+      const arr = [];
+      saveHist(arr);
+      renderChart(arr);
+    });
+    $("btnToken").addEventListener("click", showTokenModal);
+    $("btnSaveToken").addEventListener("click", () => {
+      const t = $("tokenInput").value.trim() || DEFAULT_TOKEN;
+      setToken(t);
+      hideTokenModal();
+      tick();
+    });
+
+    // ========= Inicio =========
+    window.addEventListener("load", () => {
+      showTokenModal();            // como pediste: ventana al iniciar
+      renderChart(loadHist());     // muestra lo guardado si ya existía
+      tick();                      // primer lectura inmediata
+      setInterval(tick, POLL_MS);  // histórico “vivo”
+    });
+  </script>
+</body>
+</html>
